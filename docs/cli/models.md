@@ -24,6 +24,13 @@ openclaw models set <model-or-alias>
 openclaw models scan
 ```
 
+For local-provider switching, keep both providers configured and change only the primary:
+
+```bash
+openclaw models set ollama/gpt-oss:20b
+openclaw models set lmstudio/minimax-m2.5-gs32
+```
+
 `openclaw models status` shows the resolved default/fallbacks plus an auth overview.
 When provider usage snapshots are available, the OAuth/token status section includes
 provider usage headers.
@@ -36,6 +43,7 @@ configured default agent.
 Notes:
 
 - `models set <model-or-alias>` accepts `provider/model` or an alias.
+- This is the simplest way to switch between configured local providers such as Ollama and LM Studio without re-running onboarding.
 - Model refs are parsed by splitting on the **first** `/`. If the model ID includes `/` (OpenRouter-style), include the provider prefix (example: `openrouter/moonshotai/kimi-k2`).
 - If you omit the provider, OpenClaw treats the input as an alias or a model for the **default provider** (only works when there is no `/` in the model ID).
 - `models status` may show `marker(<value>)` in auth output for non-secret placeholders (for example `OPENAI_API_KEY`, `secretref-managed`, `minimax-oauth`, `qwen-oauth`, `ollama-local`) instead of masking them as secrets.

@@ -1,6 +1,7 @@
 import { DEFAULT_PROVIDER } from "../agents/defaults.js";
 import { parseModelRef } from "../agents/model-selection.js";
 import { normalizeProviderId } from "../agents/model-selection.js";
+import { filterLocalInferenceProviders } from "../commands/local-provider-policy.js";
 import type { OpenClawConfig } from "../config/config.js";
 import type { WizardPrompter } from "../wizard/prompts.js";
 import { resolvePluginProviders } from "./providers.js";
@@ -89,7 +90,7 @@ export function resolveProviderWizardOptions(params: {
   workspaceDir?: string;
   env?: NodeJS.ProcessEnv;
 }): ProviderWizardOption[] {
-  const providers = resolvePluginProviders(params);
+  const providers = filterLocalInferenceProviders(resolvePluginProviders(params));
   const options: ProviderWizardOption[] = [];
 
   for (const provider of providers) {
@@ -144,7 +145,7 @@ export function resolveProviderModelPickerEntries(params: {
   workspaceDir?: string;
   env?: NodeJS.ProcessEnv;
 }): ProviderModelPickerEntry[] {
-  const providers = resolvePluginProviders(params);
+  const providers = filterLocalInferenceProviders(resolvePluginProviders(params));
   const entries: ProviderModelPickerEntry[] = [];
 
   for (const provider of providers) {
@@ -221,11 +222,13 @@ export async function runProviderModelSelectedHook(params: {
     return;
   }
 
-  const providers = resolvePluginProviders({
-    config: params.config,
-    workspaceDir: params.workspaceDir,
-    env: params.env,
-  });
+  const providers = filterLocalInferenceProviders(
+    resolvePluginProviders({
+      config: params.config,
+      workspaceDir: params.workspaceDir,
+      env: params.env,
+    }),
+  );
   const provider = providers.find(
     (entry) => normalizeProviderId(entry.id) === normalizeProviderId(parsed.provider),
   );

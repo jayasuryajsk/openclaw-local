@@ -11,6 +11,7 @@ import {
 } from "../agents/model-selection.js";
 import type { OpenClawConfig } from "../config/config.js";
 import { resolveAgentModelPrimaryValue } from "../config/model-input.js";
+import { filterLocalInferenceProviders, isLocalInferenceProvider } from "./local-provider-policy.js";
 import {
   resolveProviderPluginChoice,
   resolveProviderModelPickerEntries,
@@ -20,8 +21,6 @@ import { resolvePluginProviders } from "../plugins/providers.js";
 import type { WizardPrompter, WizardSelectOption } from "../wizard/prompts.js";
 import { runProviderPluginAuthMethod } from "./auth-choice.apply.plugin-provider.js";
 import { formatTokenK } from "./models/shared.js";
-import { OPENAI_CODEX_DEFAULT_MODEL } from "./openai-codex-model-default.js";
-
 const KEEP_VALUE = "__keep__";
 const MANUAL_VALUE = "__manual__";
 const PROVIDER_FILTER_THRESHOLD = 30;
@@ -93,6 +92,7 @@ function resolveConfiguredModelKeys(cfg: OpenClawConfig): string[] {
   const models = cfg.agents?.defaults?.models ?? {};
   return Object.keys(models)
     .map((key) => String(key ?? "").trim())
+    .filter((key) => isLocalInferenceProvider(key.split("/", 1)[0]))
     .filter((key) => key.length > 0);
 }
 
@@ -217,14 +217,15 @@ export async function promptDefaultModel(
     cfg,
     defaultProvider: DEFAULT_PROVIDER,
   });
-  let models = catalog;
+  let models = catalog.filter((entry) => isLocalInferenceProvider(entry.provider));
   if (!ignoreAllowlist) {
     const { allowedCatalog } = buildAllowedModelSet({
       cfg,
       catalog,
       defaultProvider: DEFAULT_PROVIDER,
     });
-    models = allowedCatalog.length > 0 ? allowedCatalog : catalog;
+    const localAllowedCatalog = allowedCatalog.filter((entry) => isLocalInferenceProvider(entry.provider));
+    models = localAllowedCatalog.length > 0 ? localAllowedCatalog : models;
   }
 
   if (models.length === 0) {
@@ -310,7 +311,7 @@ export async function promptDefaultModel(
     addModelSelectOption({ entry, options, seen, aliasIndex, hasAuth });
   }
 
-  if (configuredKey && !seen.has(configuredKey)) {
+  if (configuredKey && isLocalInferenceProvider(resolved.provider) && !seen.has(configuredKey)) {
     options.push({
       value: configuredKey,
       label: configuredKey,
@@ -318,7 +319,10 @@ export async function promptDefaultModel(
     });
   }
 
-  let initialValue: string | undefined = allowKeep ? KEEP_VALUE : configuredKey || undefined;
+  let initialValue: string | undefined =
+    allowKeep || !isLocalInferenceProvider(resolved.provider)
+      ? KEEP_VALUE
+      : configuredKey || undefined;
   if (
     allowKeep &&
     hasPreferredProvider &&
@@ -347,11 +351,13 @@ export async function promptDefaultModel(
       initialValue: configuredRaw || resolvedKey || undefined,
     });
   }
-  const pluginProviders = resolvePluginProviders({
-    config: cfg,
-    workspaceDir: params.workspaceDir,
-    env: params.env,
-  });
+  const pluginProviders = filterLocalInferenceProviders(
+    resolvePluginProviders({
+      config: cfg,
+      workspaceDir: params.workspaceDir,
+      env: params.env,
+    }),
+  );
   const pluginResolution = selection.startsWith("provider-plugin:")
     ? selection
     : selection.includes("/")
@@ -428,7 +434,7 @@ export async function promptModelAllowlist(params: {
   const resolvedKey = modelKey(resolved.provider, resolved.model);
   const initialSeeds = normalizeModelKeys([
     ...existingKeys,
-    resolvedKey,
+    ...(isLocalInferenceProvider(resolved.provider) ? [resolvedKey] : []),
     ...(params.initialSelections ?? []),
   ]);
   const initialKeys = allowedKeySet
@@ -442,7 +448,7 @@ export async function promptModelAllowlist(params: {
         params.message ??
         "Allowlist models (comma-separated provider/model; blank to keep current)",
       initialValue: existingKeys.join(", "),
-      placeholder: `${OPENAI_CODEX_DEFAULT_MODEL}, anthropic/claude-opus-4-6`,
+      placeholder: "ollama/glm-4.7-flash, lmstudio/gpt-oss-20b",
     });
     const parsed = String(raw ?? "")
       .split(",")
@@ -463,9 +469,10 @@ export async function promptModelAllowlist(params: {
   const options: WizardSelectOption[] = [];
   const seen = new Set<string>();
 
+  const localCatalog = catalog.filter((entry) => isLocalInferenceProvider(entry.provider));
   const filteredCatalog = allowedKeySet
-    ? catalog.filter((entry) => allowedKeySet.has(modelKey(entry.provider, entry.id)))
-    : catalog;
+    ? localCatalog.filter((entry) => allowedKeySet.has(modelKey(entry.provider, entry.id)))
+    : localCatalog;
 
   for (const entry of filteredCatalog) {
     addModelSelectOption({ entry, options, seen, aliasIndex, hasAuth });

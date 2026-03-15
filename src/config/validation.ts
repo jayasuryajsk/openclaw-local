@@ -1,4 +1,8 @@
 import path from "node:path";
+import { DEFAULT_PROVIDER } from "../agents/defaults.js";
+import { parseModelRef } from "../agents/model-selection.js";
+import { isLocalInferenceProvider } from "../commands/local-provider-policy.js";
+import { resolveAgentModelFallbackValues, resolveAgentModelPrimaryValue } from "./model-input.js";
 import { resolveAgentWorkspaceDir, resolveDefaultAgentId } from "../agents/agent-scope.js";
 import { CHANNEL_IDS, normalizeChatChannelId } from "../channels/registry.js";
 import {
@@ -222,6 +226,65 @@ function validateGatewayTailscaleBind(config: OpenClawConfig): ConfigValidationI
   ];
 }
 
+function validateLocalOnlyModelRefs(config: OpenClawConfig): ConfigValidationIssue[] {
+  const issues: ConfigValidationIssue[] = [];
+  const pushIssue = (path: string, rawRef: string) => {
+    const parsed = parseModelRef(rawRef, DEFAULT_PROVIDER);
+    if (!parsed) {
+      return;
+    }
+    if (isLocalInferenceProvider(parsed.provider)) {
+      return;
+    }
+    issues.push({
+      path,
+      message:
+        `This OpenClaw fork only allows local inference providers, but found ${parsed.provider}/${parsed.model}. ` +
+        "Use ollama/... or lmstudio/...",
+    });
+  };
+
+  const validateModelConfig = (model: unknown, basePath: string) => {
+    const primary = resolveAgentModelPrimaryValue(
+      model as Parameters<typeof resolveAgentModelPrimaryValue>[0],
+    );
+    if (primary) {
+      pushIssue(`${basePath}.primary`, primary);
+    }
+    const fallbacks = resolveAgentModelFallbackValues(
+      model as Parameters<typeof resolveAgentModelFallbackValues>[0],
+    );
+    for (const [index, fallback] of fallbacks.entries()) {
+      if (typeof fallback === "string" && fallback.trim()) {
+        pushIssue(`${basePath}.fallbacks.${index}`, fallback);
+      }
+    }
+  };
+
+  validateModelConfig(config.agents?.defaults?.model, "agents.defaults.model");
+  validateModelConfig(config.agents?.defaults?.imageModel, "agents.defaults.imageModel");
+  validateModelConfig(config.agents?.defaults?.pdfModel, "agents.defaults.pdfModel");
+
+  for (const [index, agent] of (config.agents?.list ?? []).entries()) {
+    validateModelConfig(agent?.model, `agents.list.${index}.model`);
+    validateModelConfig(agent?.subagents?.model, `agents.list.${index}.subagents.model`);
+  }
+
+  for (const providerId of Object.keys(config.models?.providers ?? {})) {
+    if (isLocalInferenceProvider(providerId)) {
+      continue;
+    }
+    issues.push({
+      path: `models.providers.${providerId}`,
+      message:
+        `This OpenClaw fork only allows local inference providers, but found provider "${providerId}". ` +
+        "Only ollama and lmstudio are supported.",
+    });
+  }
+
+  return issues;
+}
+
 /**
  * Validates config without applying runtime defaults.
  * Use this when you need the raw validated config (e.g., for writing back to file).
@@ -265,6 +328,10 @@ export function validateConfigObjectRaw(
   const gatewayTailscaleBindIssues = validateGatewayTailscaleBind(validated.data as OpenClawConfig);
   if (gatewayTailscaleBindIssues.length > 0) {
     return { ok: false, issues: gatewayTailscaleBindIssues };
+  }
+  const localOnlyModelIssues = validateLocalOnlyModelRefs(validated.data as OpenClawConfig);
+  if (localOnlyModelIssues.length > 0) {
+    return { ok: false, issues: localOnlyModelIssues };
   }
   return {
     ok: true,

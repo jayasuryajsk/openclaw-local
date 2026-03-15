@@ -42,6 +42,7 @@ interface OllamaChatRequest {
   messages: OllamaChatMessage[];
   stream: boolean;
   tools?: OllamaTool[];
+  keep_alive?: string | number;
   options?: Record<string, unknown>;
 }
 
@@ -433,6 +434,7 @@ function resolveOllamaModelHeaders(model: {
 export function createOllamaStreamFn(
   baseUrl: string,
   defaultHeaders?: Record<string, string>,
+  keepAlive?: string | number,
 ): StreamFn {
   const chatUrl = resolveOllamaChatUrl(baseUrl);
 
@@ -463,6 +465,7 @@ export function createOllamaStreamFn(
           messages: ollamaMessages,
           stream: true,
           ...(ollamaTools.length > 0 ? { tools: ollamaTools } : {}),
+          ...(keepAlive !== undefined ? { keep_alive: keepAlive } : {}),
           options: ollamaOptions,
         };
 
@@ -562,6 +565,7 @@ export function createOllamaStreamFn(
 export function createConfiguredOllamaStreamFn(params: {
   model: { baseUrl?: string; headers?: unknown };
   providerBaseUrl?: string;
+  providerKeepAlive?: string | number;
 }): StreamFn {
   const modelBaseUrl = typeof params.model.baseUrl === "string" ? params.model.baseUrl : undefined;
   return createOllamaStreamFn(
@@ -570,5 +574,6 @@ export function createConfiguredOllamaStreamFn(params: {
       providerBaseUrl: params.providerBaseUrl,
     }),
     resolveOllamaModelHeaders(params.model),
+    params.providerKeepAlive,
   );
 }

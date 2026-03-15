@@ -751,15 +751,15 @@ export async function compactEmbeddedPiSessionDirect(
       });
       applySystemPromptOverrideToSession(session, systemPromptOverride());
       if (model.api === "ollama") {
+        const providerConfig = params.config?.models?.providers?.[model.provider];
         const providerBaseUrl =
-          typeof params.config?.models?.providers?.[model.provider]?.baseUrl === "string"
-            ? params.config.models.providers[model.provider]?.baseUrl
-            : undefined;
+          typeof providerConfig?.baseUrl === "string" ? providerConfig.baseUrl : undefined;
         ensureCustomApiRegistered(
           model.api,
           createConfiguredOllamaStreamFn({
             model,
             providerBaseUrl,
+            providerKeepAlive: providerConfig?.keepAlive,
           }),
         );
       }

@@ -66,8 +66,8 @@ export function inferAuthChoiceFromFlags(opts: OnboardOptions): AuthChoiceInfere
   ) {
     matches.push({
       optionKey: "customBaseUrl",
-      authChoice: "custom-api-key",
-      label: "--custom-base-url/--custom-model-id/--custom-api-key",
+      authChoice: "lmstudio",
+      label: "--custom-base-url/--custom-model-id",
     });
   }
 

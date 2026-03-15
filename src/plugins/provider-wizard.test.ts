@@ -27,8 +27,8 @@ describe("provider wizard boundaries", () => {
 
   it("uses explicit onboarding choice ids and bound method ids", () => {
     const provider = makeProvider({
-      id: "vllm",
-      label: "vLLM",
+      id: "ollama",
+      label: "Ollama",
       auth: [
         { id: "local", label: "Local", kind: "custom", run: vi.fn() },
         { id: "cloud", label: "Cloud", kind: "custom", run: vi.fn() },
@@ -66,8 +66,8 @@ describe("provider wizard boundaries", () => {
 
   it("builds model-picker entries from plugin metadata and provider-method choices", () => {
     const provider = makeProvider({
-      id: "sglang",
-      label: "SGLang",
+      id: "ollama",
+      label: "Ollama",
       auth: [
         { id: "server", label: "Server", kind: "custom", run: vi.fn() },
         { id: "cloud", label: "Cloud", kind: "custom", run: vi.fn() },
@@ -84,7 +84,7 @@ describe("provider wizard boundaries", () => {
 
     expect(resolveProviderModelPickerEntries({})).toEqual([
       {
-        value: buildProviderPluginMethodChoice("sglang", "server"),
+        value: buildProviderPluginMethodChoice("ollama", "server"),
         label: "SGLang server",
         hint: "OpenAI-compatible local runtime",
       },
@@ -96,13 +96,13 @@ describe("provider wizard boundaries", () => {
     const otherHook = vi.fn(async () => {});
     resolvePluginProviders.mockReturnValue([
       makeProvider({
-        id: "ollama",
-        label: "Ollama",
+        id: "vllm",
+        label: "vLLM",
         onModelSelected: otherHook,
       }),
       makeProvider({
-        id: "vllm",
-        label: "vLLM",
+        id: "ollama",
+        label: "Ollama",
         onModelSelected: matchingHook,
       }),
     ]);
@@ -110,7 +110,7 @@ describe("provider wizard boundaries", () => {
     const env = { OPENCLAW_HOME: "/tmp/openclaw-home" } as NodeJS.ProcessEnv;
     await runProviderModelSelectedHook({
       config: {},
-      model: "vllm/qwen3-coder",
+      model: "ollama/qwen3-coder",
       prompter: {} as never,
       agentDir: "/tmp/agent",
       workspaceDir: "/tmp/workspace",
@@ -124,7 +124,7 @@ describe("provider wizard boundaries", () => {
     });
     expect(matchingHook).toHaveBeenCalledWith({
       config: {},
-      model: "vllm/qwen3-coder",
+      model: "ollama/qwen3-coder",
       prompter: {},
       agentDir: "/tmp/agent",
       workspaceDir: "/tmp/workspace",

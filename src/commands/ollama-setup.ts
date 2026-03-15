@@ -10,16 +10,38 @@ import {
 import type { OpenClawConfig } from "../config/config.js";
 import type { RuntimeEnv } from "../runtime.js";
 import { WizardCancelledError, type WizardPrompter } from "../wizard/prompts.js";
-import { isRemoteEnvironment } from "./oauth-env.js";
 import { applyAgentDefaultModelPrimary } from "./onboard-auth.config-shared.js";
-import { openUrl } from "./onboard-helpers.js";
-import type { OnboardMode, OnboardOptions } from "./onboard-types.js";
+import type { OnboardOptions } from "./onboard-types.js";
 
 export { OLLAMA_DEFAULT_BASE_URL } from "../agents/ollama-models.js";
 export const OLLAMA_DEFAULT_MODEL = "glm-4.7-flash";
 
 const OLLAMA_SUGGESTED_MODELS_LOCAL = ["glm-4.7-flash"];
-const OLLAMA_SUGGESTED_MODELS_CLOUD = ["kimi-k2.5:cloud", "minimax-m2.5:cloud", "glm-5:cloud"];
+
+function buildOllamaOrderedModelNames(params: {
+  discovered: string[];
+  suggested: string[];
+}): string[] {
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+  for (const name of params.discovered) {
+    const trimmed = name.trim();
+    if (!trimmed || seen.has(trimmed)) {
+      continue;
+    }
+    seen.add(trimmed);
+    ordered.push(trimmed);
+  }
+  for (const name of params.suggested) {
+    const trimmed = name.trim();
+    if (!trimmed || seen.has(trimmed)) {
+      continue;
+    }
+    seen.add(trimmed);
+    ordered.push(trimmed);
+  }
+  return ordered;
+}
 
 function normalizeOllamaModelName(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
@@ -47,35 +69,6 @@ function formatOllamaPullStatus(status: string): { text: string; hidePercent: bo
     return { text: "verifying digest", hidePercent: true };
   }
   return { text: trimmed, hidePercent: false };
-}
-
-type OllamaCloudAuthResult = {
-  signedIn: boolean;
-  signinUrl?: string;
-};
-
-/** Check if the user is signed in to Ollama cloud via /api/me. */
-async function checkOllamaCloudAuth(baseUrl: string): Promise<OllamaCloudAuthResult> {
-  try {
-    const apiBase = resolveOllamaApiBase(baseUrl);
-    const response = await fetch(`${apiBase}/api/me`, {
-      method: "POST",
-      signal: AbortSignal.timeout(5000),
-    });
-    if (response.status === 401) {
-      // 401 body contains { error, signin_url }
-      const data = (await response.json()) as { signin_url?: string };
-      return { signedIn: false, signinUrl: data.signin_url };
-    }
-    if (!response.ok) {
-      return { signedIn: false };
-    }
-    return { signedIn: true };
-  } catch {
-    // /api/me not supported or unreachable — fail closed so cloud mode
-    // doesn't silently skip auth; the caller handles the fallback.
-    return { signedIn: false };
-  }
 }
 
 type OllamaPullChunk = {
@@ -324,77 +317,18 @@ export async function promptAndConfigureOllama(params: {
   const discoveredModelsByName = new Map(enrichedModels.map((model) => [model.name, model]));
   const modelNames = models.map((m) => m.name);
 
-  // 3. Mode selection
-  const mode = (await prompter.select({
-    message: "Ollama mode",
-    options: [
-      { value: "remote", label: "Cloud + Local", hint: "Ollama cloud models + local models" },
-      { value: "local", label: "Local", hint: "Local models only" },
-    ],
-  })) as OnboardMode;
+  // 3. Model ordering — local models only.
+  const suggestedModels = OLLAMA_SUGGESTED_MODELS_LOCAL;
+  const orderedModelNames = buildOllamaOrderedModelNames({
+    discovered: modelNames,
+    suggested: suggestedModels,
+  });
 
-  // 4. Cloud auth — check /api/me upfront for remote (cloud+local) mode
-  let cloudAuthVerified = false;
-  if (mode === "remote") {
-    const authResult = await checkOllamaCloudAuth(baseUrl);
-    if (!authResult.signedIn) {
-      if (authResult.signinUrl) {
-        if (!isRemoteEnvironment()) {
-          await openUrl(authResult.signinUrl);
-        }
-        await prompter.note(
-          ["Sign in to Ollama Cloud:", authResult.signinUrl].join("\n"),
-          "Ollama Cloud",
-        );
-        const confirmed = await prompter.confirm({
-          message: "Have you signed in?",
-        });
-        if (!confirmed) {
-          throw new WizardCancelledError("Ollama cloud sign-in cancelled");
-        }
-        // Re-check after user claims sign-in
-        const recheck = await checkOllamaCloudAuth(baseUrl);
-        if (!recheck.signedIn) {
-          throw new WizardCancelledError("Ollama cloud sign-in required");
-        }
-        cloudAuthVerified = true;
-      } else {
-        // No signin URL available (older server, unreachable /api/me, or custom gateway).
-        await prompter.note(
-          [
-            "Could not verify Ollama Cloud authentication.",
-            "Cloud models may not work until you sign in at https://ollama.com.",
-          ].join("\n"),
-          "Ollama Cloud",
-        );
-        const continueAnyway = await prompter.confirm({
-          message: "Continue without cloud auth?",
-        });
-        if (!continueAnyway) {
-          throw new WizardCancelledError("Ollama cloud auth could not be verified");
-        }
-        // Cloud auth unverified — fall back to local defaults so the model
-        // picker doesn't steer toward cloud models that may fail.
-      }
-    } else {
-      cloudAuthVerified = true;
-    }
-  }
-
-  // 5. Model ordering — suggested models first.
-  // Use cloud defaults only when auth was actually verified; otherwise fall
-  // back to local defaults so the user isn't steered toward cloud models
-  // that may fail at runtime.
-  const suggestedModels =
-    mode === "local" || !cloudAuthVerified
-      ? OLLAMA_SUGGESTED_MODELS_LOCAL
-      : OLLAMA_SUGGESTED_MODELS_CLOUD;
-  const orderedModelNames = [
-    ...suggestedModels,
-    ...modelNames.filter((name) => !suggestedModels.includes(name)),
-  ];
-
-  const defaultModelId = suggestedModels[0] ?? OLLAMA_DEFAULT_MODEL;
+  const defaultModelId =
+    modelNames[0] ??
+    suggestedModels.find((name) => modelNames.includes(name)) ??
+    suggestedModels[0] ??
+    OLLAMA_DEFAULT_MODEL;
   const config = applyOllamaProviderConfig(
     params.cfg,
     baseUrl,
@@ -439,22 +373,24 @@ export async function configureOllamaNonInteractive(params: {
 
   // Apply local suggested model ordering.
   const suggestedModels = OLLAMA_SUGGESTED_MODELS_LOCAL;
-  const orderedModelNames = [
-    ...suggestedModels,
-    ...modelNames.filter((name) => !suggestedModels.includes(name)),
-  ];
+  const orderedModelNames = buildOllamaOrderedModelNames({
+    discovered: modelNames,
+    suggested: suggestedModels,
+  });
 
-  const requestedDefaultModelId = explicitModel ?? suggestedModels[0];
+  const requestedDefaultModelId = explicitModel ?? modelNames[0] ?? suggestedModels[0];
   let pulledRequestedModel = false;
   const availableModelNames = new Set(modelNames);
-  const requestedCloudModel = isOllamaCloudModel(requestedDefaultModelId);
-
-  if (requestedCloudModel) {
-    availableModelNames.add(requestedDefaultModelId);
+  if (isOllamaCloudModel(requestedDefaultModelId)) {
+    runtime.error(
+      `This OpenClaw fork only supports local Ollama models. "${requestedDefaultModelId}" is a cloud model.`,
+    );
+    runtime.exit(1);
+    return params.nextConfig;
   }
 
-  // Pull if model not in discovered list and Ollama is reachable
-  if (!requestedCloudModel && !modelNames.includes(requestedDefaultModelId)) {
+  // Pull only when the operator explicitly requested a missing local model.
+  if (explicitModel && !modelNames.includes(requestedDefaultModelId)) {
     pulledRequestedModel = await pullOllamaModelNonInteractive(
       baseUrl,
       requestedDefaultModelId,
@@ -467,10 +403,7 @@ export async function configureOllamaNonInteractive(params: {
 
   let allModelNames = orderedModelNames;
   let defaultModelId = requestedDefaultModelId;
-  if (
-    (pulledRequestedModel || requestedCloudModel) &&
-    !allModelNames.includes(requestedDefaultModelId)
-  ) {
+  if (pulledRequestedModel && !allModelNames.includes(requestedDefaultModelId)) {
     allModelNames = [...allModelNames, requestedDefaultModelId];
   }
   if (!availableModelNames.has(requestedDefaultModelId)) {

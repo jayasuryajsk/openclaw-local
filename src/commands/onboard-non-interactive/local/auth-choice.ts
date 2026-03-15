@@ -9,6 +9,8 @@ import { resolveDefaultSecretProviderAlias } from "../../../secrets/ref-contract
 import { normalizeSecretInput } from "../../../utils/normalize-secret-input.js";
 import { normalizeSecretInputModeInput } from "../../auth-choice.apply-helpers.js";
 import { buildTokenProfileId, validateAnthropicSetupToken } from "../../auth-token.js";
+import { isExplicitLocalAuthChoice } from "../../local-provider-policy.js";
+import { configureLmStudioNonInteractive } from "../../lmstudio-setup.js";
 import {
   applyAuthProfileConfig,
   applyCloudflareAiGatewayConfig,
@@ -177,6 +179,22 @@ export async function applyNonInteractiveAuthChoice(params: {
   });
   if (pluginProviderChoice !== undefined) {
     return pluginProviderChoice;
+  }
+
+  if (authChoice === "lmstudio") {
+    return configureLmStudioNonInteractive({
+      config: nextConfig,
+      opts,
+      runtime,
+    });
+  }
+
+  if (authChoice !== "skip" && !isExplicitLocalAuthChoice(authChoice)) {
+    runtime.error(
+      `This OpenClaw fork only supports local inference providers. "${authChoice}" is not available.`,
+    );
+    runtime.exit(1);
+    return null;
   }
 
   if (authChoice === "token") {

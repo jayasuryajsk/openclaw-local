@@ -399,6 +399,43 @@ describe("createOllamaStreamFn", () => {
     );
   });
 
+  it("passes keep_alive when configured", async () => {
+    await withMockNdjsonFetch(
+      [
+        '{"model":"m","created_at":"t","message":{"role":"assistant","content":"ok"},"done":false}',
+        '{"model":"m","created_at":"t","message":{"role":"assistant","content":""},"done":true,"prompt_eval_count":1,"eval_count":1}',
+      ],
+      async (fetchMock) => {
+        const streamFn = createOllamaStreamFn("http://ollama-host:11434", undefined, "-1");
+        const stream = await Promise.resolve(
+          streamFn(
+            {
+              id: "qwen3:32b",
+              api: "ollama",
+              provider: "custom-ollama",
+              contextWindow: 131072,
+            } as never,
+            {
+              messages: [{ role: "user", content: "hello" }],
+            } as never,
+            {} as never,
+          ),
+        );
+
+        await collectStreamEvents(stream);
+        const [, requestInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+        if (typeof requestInit.body !== "string") {
+          throw new Error("Expected string request body");
+        }
+
+        const requestBody = JSON.parse(requestInit.body) as {
+          keep_alive?: string;
+        };
+        expect(requestBody.keep_alive).toBe("-1");
+      },
+    );
+  });
+
   it("merges default headers and allows request headers to override them", async () => {
     await withMockNdjsonFetch(
       [
@@ -582,6 +619,7 @@ describe("createConfiguredOllamaStreamFn", () => {
             headers: { Authorization: "Bearer proxy-token" },
           },
           providerBaseUrl: "http://provider-host:11434/v1",
+          providerKeepAlive: "30m",
         });
         const stream = await Promise.resolve(
           streamFn(
@@ -605,6 +643,12 @@ describe("createConfiguredOllamaStreamFn", () => {
         expect(url).toBe("http://provider-host:11434/api/chat");
         expect(requestInit.headers).toMatchObject({
           Authorization: "Bearer proxy-token",
+        });
+        if (typeof requestInit.body !== "string") {
+          throw new Error("Expected string request body");
+        }
+        expect(JSON.parse(requestInit.body)).toMatchObject({
+          keep_alive: "30m",
         });
       },
     );

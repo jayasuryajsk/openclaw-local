@@ -1,4 +1,5 @@
 import type { OpenClawConfig } from "../config/config.js";
+import { filterLocalInferenceProviders } from "./local-provider-policy.js";
 import { resolveProviderPluginChoice } from "../plugins/provider-wizard.js";
 import { resolvePluginProviders } from "../plugins/providers.js";
 import type { AuthChoice } from "./onboard-types.js";
@@ -22,6 +23,7 @@ const PREFERRED_PROVIDER_BY_AUTH_CHOICE: Partial<Record<AuthChoice, string>> = {
   "kimi-code-api-key": "kimi-coding",
   "gemini-api-key": "google",
   "google-gemini-cli": "google-gemini-cli",
+  lmstudio: "lmstudio",
   "mistral-api-key": "mistral",
   ollama: "ollama",
   sglang: "sglang",
@@ -64,11 +66,13 @@ export function resolvePreferredProviderForAuthChoice(params: {
     return preferred;
   }
 
-  const providers = resolvePluginProviders({
-    config: params.config,
-    workspaceDir: params.workspaceDir,
-    env: params.env,
-  });
+  const providers = filterLocalInferenceProviders(
+    resolvePluginProviders({
+      config: params.config,
+      workspaceDir: params.workspaceDir,
+      env: params.env,
+    }),
+  );
   return resolveProviderPluginChoice({
     providers,
     choice: params.choice,

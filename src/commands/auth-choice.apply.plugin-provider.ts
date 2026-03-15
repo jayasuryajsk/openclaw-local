@@ -6,6 +6,7 @@ import {
 } from "../agents/agent-scope.js";
 import { upsertAuthProfile } from "../agents/auth-profiles.js";
 import { resolveDefaultAgentWorkspaceDir } from "../agents/workspace.js";
+import { filterLocalInferenceProviders } from "./local-provider-policy.js";
 import { enablePluginInConfig } from "../plugins/enable.js";
 import {
   resolveProviderPluginChoice,
@@ -109,7 +110,9 @@ export async function applyAuthChoiceLoadedPluginProvider(
   const agentId = params.agentId ?? resolveDefaultAgentId(params.config);
   const workspaceDir =
     resolveAgentWorkspaceDir(params.config, agentId) ?? resolveDefaultAgentWorkspaceDir();
-  const providers = resolvePluginProviders({ config: params.config, workspaceDir });
+  const providers = filterLocalInferenceProviders(
+    resolvePluginProviders({ config: params.config, workspaceDir }),
+  );
   const resolved = resolveProviderPluginChoice({
     providers,
     choice: params.authChoice,
@@ -177,7 +180,9 @@ export async function applyAuthChoicePluginProvider(
   const workspaceDir =
     resolveAgentWorkspaceDir(nextConfig, agentId) ?? resolveDefaultAgentWorkspaceDir();
 
-  const providers = resolvePluginProviders({ config: nextConfig, workspaceDir });
+  const providers = filterLocalInferenceProviders(
+    resolvePluginProviders({ config: nextConfig, workspaceDir }),
+  );
   const provider = resolveProviderMatch(providers, options.providerId);
   if (!provider) {
     await params.prompter.note(

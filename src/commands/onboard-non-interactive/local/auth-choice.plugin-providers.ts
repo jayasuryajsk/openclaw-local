@@ -2,6 +2,7 @@ import { resolveDefaultAgentId, resolveAgentWorkspaceDir } from "../../../agents
 import type { ApiKeyCredential } from "../../../agents/auth-profiles/types.js";
 import { resolveDefaultAgentWorkspaceDir } from "../../../agents/workspace.js";
 import type { OpenClawConfig } from "../../../config/config.js";
+import { filterLocalInferenceProviders } from "../../../commands/local-provider-policy.js";
 import { enablePluginInConfig } from "../../../plugins/enable.js";
 import {
   PROVIDER_PLUGIN_CHOICE_PREFIX,
@@ -74,10 +75,12 @@ export async function applyNonInteractivePluginProviderChoice(params: {
     preferredProviderId,
   );
   const providerChoice = resolveProviderPluginChoice({
-    providers: resolvePluginProviders({
-      config: resolutionConfig,
-      workspaceDir,
-    }),
+    providers: filterLocalInferenceProviders(
+      resolvePluginProviders({
+        config: resolutionConfig,
+        workspaceDir,
+      }),
+    ),
     choice: params.authChoice,
   });
   if (!providerChoice) {

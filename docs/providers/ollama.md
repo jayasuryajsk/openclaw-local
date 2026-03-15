@@ -1,7 +1,7 @@
 ---
-summary: "Run OpenClaw with Ollama (cloud and local models)"
+summary: "Run OpenClaw with Ollama (local models)"
 read_when:
-  - You want to run OpenClaw with cloud or local models via Ollama
+  - You want to run OpenClaw with local models via Ollama
   - You need Ollama setup and configuration guidance
 title: "Ollama"
 ---
@@ -27,10 +27,8 @@ openclaw onboard
 Select **Ollama** from the provider list. The wizard will:
 
 1. Ask for the Ollama base URL where your instance can be reached (default `http://127.0.0.1:11434`).
-2. Let you choose **Cloud + Local** (cloud models and local models) or **Local** (local models only).
-3. Open a browser sign-in flow if you choose **Cloud + Local** and are not signed in to ollama.com.
-4. Discover available models and suggest defaults.
-5. Auto-pull the selected model if it is not available locally.
+2. Discover available local models and register them in the provider catalog.
+3. Prefer already-downloaded local models by default; only pull a model automatically when you explicitly select one that is missing.
 
 Non-interactive mode is also supported:
 
@@ -64,28 +62,17 @@ ollama pull gpt-oss:20b
 ollama pull llama3.3
 ```
 
-3. If you want cloud models too, sign in:
-
-```bash
-ollama signin
-```
-
-4. Run onboarding and choose `Ollama`:
+3. Run onboarding and choose `Ollama`:
 
 ```bash
 openclaw onboard
 ```
 
-- `Local`: local models only
-- `Cloud + Local`: local models plus cloud models
-- Cloud models such as `kimi-k2.5:cloud`, `minimax-m2.5:cloud`, and `glm-5:cloud` do **not** require a local `ollama pull`
-
 OpenClaw currently suggests:
 
 - local default: `glm-4.7-flash`
-- cloud defaults: `kimi-k2.5:cloud`, `minimax-m2.5:cloud`, `glm-5:cloud`
 
-5. If you prefer manual setup, enable Ollama for OpenClaw directly (any value works; Ollama doesn't require a real key):
+4. If you prefer manual setup, enable Ollama for OpenClaw directly (any value works; Ollama doesn't require a real key):
 
 ```bash
 # Set environment variable
@@ -95,14 +82,21 @@ export OLLAMA_API_KEY="ollama-local"
 openclaw config set models.providers.ollama.apiKey "ollama-local"
 ```
 
-6. Inspect or switch models:
+5. Inspect or switch models:
 
 ```bash
 openclaw models list
 openclaw models set ollama/glm-4.7-flash
 ```
 
-7. Or set the default in config:
+If you also configure LM Studio, switching between the two stays the same:
+
+```bash
+openclaw models set ollama/gpt-oss:20b
+openclaw models set lmstudio/minimax-m2.5-gs32
+```
+
+6. Or set the default in config:
 
 ```json5
 {
